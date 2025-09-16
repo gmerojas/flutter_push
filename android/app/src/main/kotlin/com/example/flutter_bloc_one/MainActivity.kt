@@ -1,4 +1,4 @@
-package com.example.flutter_push_2
+package com.example.flutter_bloc_one
 
 import io.flutter.embedding.android.FlutterActivity
 
