@@ -1,0 +1,99 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+class NotificationService {
+  static final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin =
+      FlutterLocalNotificationsPlugin();
+  static final FirebaseMessaging _firebaseMessaging =
+      FirebaseMessaging.instance;
+
+  @pragma('vm:entry-point')
+  static Future<void> firebaseMessagingBackgroundHandler(
+      RemoteMessage message) async {
+    await Firebase.initializeApp(
+        //options: DefaultFirebaseOptions.currentPlatform
+        );
+
+    await _initializeLocalNotification();
+    await _showFlutterNotification(message);
+  }
+
+  static Future<void> initializeNotification() async {
+    await _firebaseMessaging.requestPermission();
+
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
+      await _showFlutterNotification(message);
+    });
+
+    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+      // ignore: avoid_print
+      print('App opened from background notification: ${message.data}');
+    });
+
+    await _getFcmToken();
+
+    await _initializeLocalNotification();
+
+    await _getInitialNotification();
+  }
+
+  static Future<void> _getFcmToken() async {
+    // Suscribirse al topic "all-users"
+    await _firebaseMessaging.subscribeToTopic("all-users");
+
+    String? token = await _firebaseMessaging.getToken();
+    // ignore: avoid_print
+    print('FCM token: $token');
+  }
+
+  static Future<void> _showFlutterNotification(RemoteMessage message) async {
+    RemoteNotification? notification = message.notification;
+    Map<String, dynamic> data = message.data;
+
+    String title = notification?.title ?? data['title'] ?? 'No title';
+    String body = notification?.body ?? data['body'] ?? 'No body';
+
+    AndroidNotificationDetails androidDetails = AndroidNotificationDetails(
+        'CHANNEL_ID', 'CHANNEL_NAME',
+        channelDescription: 'Notification channel for basic tests',
+        priority: Priority.high,
+        importance: Importance.high);
+
+    DarwinNotificationDetails iOSDetails = DarwinNotificationDetails(
+        presentAlert: true, presentBadge: true, presentSound: true);
+
+    NotificationDetails notificationDetails =
+        NotificationDetails(android: androidDetails, iOS: iOSDetails);
+
+    await flutterLocalNotificationsPlugin.show(
+        0, title, body, notificationDetails);
+  }
+
+  static Future<void> _initializeLocalNotification() async {
+    const AndroidInitializationSettings androidInit =
+        AndroidInitializationSettings('@drawable/ic_launcher');
+
+    const DarwinInitializationSettings iosInit = DarwinInitializationSettings();
+
+    final InitializationSettings initSettings =
+        InitializationSettings(android: androidInit, iOS: iosInit);
+
+    await flutterLocalNotificationsPlugin.initialize(initSettings,
+        onDidReceiveNotificationResponse: (NotificationResponse response) {
+      // ignore: avoid_print
+      print('User tapped notification: ${response.payload}');
+    });
+  }
+
+  static Future<void> _getInitialNotification() async {
+    RemoteMessage? message =
+        await FirebaseMessaging.instance.getInitialMessage();
+
+    if (message != null) {
+      // ignore: avoid_print
+      print(
+          'App launched from terminated state via notification: ${message.data}');
+    }
+  }
+}
